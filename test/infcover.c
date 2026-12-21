@@ -14,6 +14,7 @@
 #include <inttypes.h>
 #include "inftrees.h"
 #include "inflate.h"
+#include "zsanitizer.h"
 
 #ifdef TEST_ZLIB_NG_COMPAT
 /* Build this coverage test against "zlib-ng-compat.h". Requires some hackery
@@ -388,6 +389,11 @@ static void cover_support(void) {
     strm.avail_in = 0;
     strm.next_in = NULL;
     ret = PREFIX(inflateInit)(&strm);           assert(ret == Z_OK);
+#if defined(Z_MEMORY_SANITIZER) && !defined(TEST_STOCK_ZLIB)
+    /* alloc_inflate() unpoisons the padding after the window, which the
+       chunked copies read before it is written */
+    assert(__msan_test_shadow(((struct inflate_state *)strm.state)->window + (1 << MAX_WBITS), 64) == -1);
+#endif
     ret = PREFIX(inflateEnd)(&strm);            assert(ret == Z_OK);
     fputs("inflate built-in memory routines\n", stderr);
     Z_UNUSED(ret);
